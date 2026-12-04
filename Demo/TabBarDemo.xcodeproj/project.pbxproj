@@ -14,12 +14,13 @@
 		5B86AC870C61C4B7BEE46DC7 /* TabBar in Frameworks */ = {isa = PBXBuildFile; productRef = E05CBF9B87EA2F20B2C67BC8 /* TabBar */; };
 		64FAE58562CCCB80C5157B72 /* TabContacts.json in Resources */ = {isa = PBXBuildFile; fileRef = 0626AA6B676CDD5C5EE4A978 /* TabContacts.json */; };
 		723F2EA0972C22319F447A26 /* ChatDetailViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5BFAD93F25CEDF5BED4232 /* ChatDetailViewController.swift */; };
+		8B05E55C699F3ADF705B07CF /* LookInsideServer in Frameworks */ = {isa = PBXBuildFile; productRef = 70CE78543121DD080A998198 /* LookInsideServer */; };
 		B3C1D7BD69C5F776AC0E8463 /* SettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADCF86611CAAD61D8F92A52 /* SettingsViewController.swift */; };
 		B6030B739485132FD29F15BB /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = CEA9FC3B75B2AA556D5A8279 /* LaunchScreen.storyboard */; };
 		B6F038034B87A830E0FEAFF4 /* TabChats.json in Resources */ = {isa = PBXBuildFile; fileRef = 43371C8B0533F04FC322085E /* TabChats.json */; };
 		C7C2DA1AB4E62E9CCC1502A7 /* ChatListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0EC327C27E5D848E43A98FE /* ChatListViewController.swift */; };
 		EC4C8D19131F63494C48D00E /* TabSettings.json in Resources */ = {isa = PBXBuildFile; fileRef = 9FC85C0DBCEE75B7A13C6E84 /* TabSettings.json */; };
-		F37DB548BC2DB7DD75335C4D /* LookInsideServer in Frameworks */ = {isa = PBXBuildFile; productRef = 70CE78543121DD080A998198 /* LookInsideServer */; };
+		F37DB548BC2DB7DD75335C4D /* TabBarLottie in Frameworks */ = {isa = PBXBuildFile; productRef = 280B521B2A868E021FF6F08A /* TabBarLottie */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -45,7 +46,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				5B86AC870C61C4B7BEE46DC7 /* TabBar in Frameworks */,
-				F37DB548BC2DB7DD75335C4D /* LookInsideServer in Frameworks */,
+				F37DB548BC2DB7DD75335C4D /* TabBarLottie in Frameworks */,
+				8B05E55C699F3ADF705B07CF /* LookInsideServer in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -122,6 +124,7 @@
 			name = TabBarDemo;
 			packageProductDependencies = (
 				E05CBF9B87EA2F20B2C67BC8 /* TabBar */,
+				280B521B2A868E021FF6F08A /* TabBarLottie */,
 				70CE78543121DD080A998198 /* LookInsideServer */,
 			);
 			productName = TabBarDemo;
@@ -135,7 +138,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 				};
 			};
@@ -387,6 +390,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		280B521B2A868E021FF6F08A /* TabBarLottie */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TabBarLottie;
+		};
 		70CE78543121DD080A998198 /* LookInsideServer */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = CA597BCE378A4D796DA8CE1B /* XCRemoteSwiftPackageReference "LookInside-Release" */;

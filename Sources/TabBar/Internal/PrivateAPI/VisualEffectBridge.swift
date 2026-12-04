@@ -10,7 +10,8 @@ import UIKit
 
 // MARK: - EffectSettingsBridge
 
-/// UIView 的私有亮度范围 API 桥接。
+/// `UIView` 的私有亮度范围 API 桥接（配合 iOS 26+ `UIGlassEffect` / `UIGlassContainerEffect` 控制对比度）。
+@MainActor
 enum EffectSettingsBridge {
     private enum Obfuscated {
         /// "_setBackgroundLuminanceMin:"
@@ -19,14 +20,15 @@ enum EffectSettingsBridge {
         static let setLumaMax = "X3NldEJhY2tncm91bmRMdW1pbmFuY2VNYXg6"
     }
 
+    private static let minSel = Selector(decode(Obfuscated.setLumaMin))
+    private static let maxSel = Selector(decode(Obfuscated.setLumaMax))
+
     static func setLuminanceRange(view: UIView, min: CGFloat, max: CGFloat) {
-        let minSel = Selector(decode(Obfuscated.setLumaMin))
-        let maxSel = Selector(decode(Obfuscated.setLumaMax))
         if view.responds(to: minSel) {
-            view.perform(minSel, with: NSNumber(value: Double(min)))
+            _ = view.perform(minSel, with: NSNumber(value: Double(min)))
         }
         if view.responds(to: maxSel) {
-            view.perform(maxSel, with: NSNumber(value: Double(max)))
+            _ = view.perform(maxSel, with: NSNumber(value: Double(max)))
         }
     }
 
@@ -38,53 +40,47 @@ enum EffectSettingsBridge {
     }
 }
 
-// MARK: - MonochromaticBridge
+// MARK: - EffectSettingsContainerView
 
-/// UIView 的私有单色效果 API 桥接。
-enum MonochromaticBridge {
-    private enum Obfuscated {
-        /// "_setAllowsMonochromaticTreatment:"
-        static let setAllows = "X3NldEFsbG93c01vbm9jaHJvbWF0aWNUcmVhdG1lbnQ6"
-        /// "_setEnableMonochromaticTreatment:"
-        static let setEnable = "X3NldEVuYWJsZU1vbm9jaHJvbWF0aWNUcmVhdG1lbnQ6"
-        /// "_setMonochromaticTreatment:"
-        static let setTreatment = "X3NldE1vbm9jaHJvbWF0aWNUcmVhdG1lbnQ6"
+/// 亮度范围控制容器视图，限制内部玻璃效果的亮度输出范围。
+@MainActor
+final class EffectSettingsContainerView: UIView {
+    var lumaMin: CGFloat = 0.0 {
+        didSet { if lumaMin != oldValue { updateSettings() } }
     }
 
-    static func setEnabled(_ view: UIView, enabled: Bool) {
-        guard #available(iOS 26.0, *) else { return }
-        for base64 in [Obfuscated.setAllows, Obfuscated.setEnable] {
-            let sel = Selector(decode(base64))
-            if view.responds(to: sel) {
-                view.perform(sel, with: NSNumber(value: enabled))
-            }
-        }
-        let treatmentSel = Selector(decode(Obfuscated.setTreatment))
-        if view.responds(to: treatmentSel) {
-            view.perform(treatmentSel, with: NSNumber(value: enabled ? 2 : 0))
-        }
+    var lumaMax: CGFloat = 1.0 {
+        didSet { if lumaMax != oldValue { updateSettings() } }
     }
 
-    private static func decode(_ base64: String) -> String {
-        guard let data = Data(base64Encoded: base64),
-              let string = String(data: data, encoding: .utf8)
-        else { return "" }
-        return string
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private func updateSettings() {
+        EffectSettingsBridge.setLuminanceRange(view: self, min: lumaMin, max: lumaMax)
     }
 }
 
 // MARK: - VisualEffectBridge
 
-/// UIVisualEffectView 内部子视图识别。
+/// `UIVisualEffectView` 内部子视图识别（供 `RestingBackgroundView` 隐藏内置 tint 视图）。
+@MainActor
 enum VisualEffectBridge {
     private enum Obfuscated {
         /// "VisualEffectSubview"
         static let subviewIdentifier = "VmlzdWFsRWZmZWN0U3Vidmlldw=="
     }
 
-    /// 检查视图描述是否包含 VisualEffectSubview 标识。
+    private static let identifier = decode(Obfuscated.subviewIdentifier)
+
     static func isEffectSubview(_ view: UIView) -> Bool {
-        view.description.contains(decode(Obfuscated.subviewIdentifier))
+        view.description.contains(identifier)
     }
 
     private static func decode(_ base64: String) -> String {

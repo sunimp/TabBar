@@ -24,6 +24,8 @@ targets:
     dependencies:
       - package: TabBar
         product: TabBar
+      - package: TabBar
+        product: TabBarLottie
       - package: LookInside-Release
         product: LookInsideServer
 schemes:

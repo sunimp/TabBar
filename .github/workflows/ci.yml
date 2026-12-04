@@ -39,7 +39,7 @@ jobs:
         run: |
           DESTINATION_ID="$(xcrun simctl list devices available --json | python3 -c 'import json, sys; devices = [device for runtime in json.load(sys.stdin)["devices"].values() for device in runtime]; phones = [device for device in devices if device.get("isAvailable") and device.get("name", "").startswith("iPhone")]; print(phones[0]["udid"])')"
           xcodebuild test \
-            -scheme TabBar \
+            -scheme TabBar-Package \
             -destination "platform=iOS Simulator,id=${DESTINATION_ID}" \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO

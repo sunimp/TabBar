@@ -7,57 +7,49 @@
 
 import UIKit
 
-/// 禁用隐式动画的 null action 单例。
-private let nullAction = NSNull()
-
-/// CALayer delegate，返回 null action 以禁用所有隐式动画。
 private final class BackdropLayerDelegate: NSObject, CALayerDelegate {
     func action(for _: CALayer, forKey _: String) -> CAAction? {
-        nullAction
+        NSNull()
     }
 }
 
-/// iOS 26 以下的毛玻璃背景视图（Legacy 实现）。
+/// iOS 26 以下的毛玻璃背景视图。
 ///
-/// 通过私有 `CABackdropLayer` 实现实时背景捕获，配合高斯模糊 CAFilter 产生毛玻璃效果。
-/// iOS 26+ 使用 `UIGlassEffect` 替代，此视图仅在低版本使用。
+/// 优先通过 `CABackdropLayer` + 2pt 高斯模糊实现轻量清透模糊；
+/// 若运行环境无法创建 `CABackdropLayer`，自动回退到系统 `UIVisualEffectView`。
+@MainActor
 final class LegacyGlassView: UIView {
-    /// 模糊样式。
-    enum Style {
-        /// 正常模糊（半径 2pt），用于 panel 和 default 风格。
-        case normal
-        /// 清透模糊（半径 6pt），用于 clear 风格。
-        case clear
-    }
-
-    /// 参数缓存，用于避免重复更新。
     private struct Params: Equatable {
         let size: CGSize
         let cornerRadius: CGFloat
-        let style: Style
     }
 
     private var params: Params?
-
-    /// 私有 CABackdropLayer，实时捕获下方视图内容。
     private let backdropLayer: CALayer?
-    /// 禁用隐式动画的 delegate。
-    private let backdropLayerDelegate: BackdropLayerDelegate
+    private let backdropLayerDelegate = BackdropLayerDelegate()
+    private let fallbackBlurView: UIVisualEffectView?
 
     override init(frame: CGRect) {
-        backdropLayerDelegate = BackdropLayerDelegate()
-        backdropLayer = CAFilterBridge.makeBackdropLayer()
+        let layer = CAFilterBridge.makeBackdropLayer()
+        backdropLayer = layer
+        fallbackBlurView = layer == nil ? UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial)) : nil
 
         super.init(frame: frame)
 
-        layer.cornerCurve = .circular
+        self.layer.cornerCurve = .circular
         clipsToBounds = true
 
         if let backdropLayer {
-            layer.addSublayer(backdropLayer)
+            self.layer.addSublayer(backdropLayer)
             backdropLayer.delegate = backdropLayerDelegate
             CAFilterBridge.setBackdropScale(backdropLayer, scale: 1.0)
             backdropLayer.rasterizationScale = 1.0
+            if let blurFilter = CAFilterBridge.makeGaussianBlur() {
+                blurFilter.setValue(2.0 as NSNumber, forKey: CAFilterInputKey.radius)
+                backdropLayer.filters = [blurFilter]
+            }
+        } else if let fallbackBlurView {
+            addSubview(fallbackBlurView)
         }
     }
 
@@ -66,26 +58,19 @@ final class LegacyGlassView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 更新尺寸、圆角和模糊样式。
-    ///
-    /// 样式变化时重新创建高斯模糊 CAFilter 并设置模糊半径。
-    func update(size: CGSize, cornerRadius: CGFloat, style: Style, transition: ViewTransition) {
-        let params = Params(size: size, cornerRadius: cornerRadius, style: style)
-        let previousParams = self.params
-        guard self.params != params else { return }
-        self.params = params
+    func update(size: CGSize, cornerRadius: CGFloat, isDark: Bool, transition: ViewTransition) {
+        fallbackBlurView?.overrideUserInterfaceStyle = isDark ? .dark : .light
 
-        guard let backdropLayer else { return }
-
-        if previousParams?.style != style {
-            if let blurFilter = CAFilterBridge.makeGaussianBlur() {
-                let radius: NSNumber = style == .clear ? 6.0 : 2.0
-                blurFilter.setValue(radius, forKey: CAFilterInputKey.radius)
-                backdropLayer.filters = [blurFilter]
-            }
-        }
+        let nextParams = Params(size: size, cornerRadius: cornerRadius)
+        guard params != nextParams else { return }
+        params = nextParams
 
         transition.setCornerRadius(layer: layer, cornerRadius: cornerRadius)
-        transition.setFrame(layer: backdropLayer, frame: CGRect(origin: CGPoint(), size: size))
+        let boundsRect = CGRect(origin: .zero, size: size)
+        if let backdropLayer {
+            transition.setFrame(layer: backdropLayer, frame: boundsRect)
+        } else if let fallbackBlurView {
+            transition.setFrame(view: fallbackBlurView, frame: boundsRect)
+        }
     }
 }

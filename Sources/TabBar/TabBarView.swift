@@ -13,6 +13,7 @@ import UIKit
 ///
 /// 提供 tab 选中、重选、双击、长按等交互事件的回调。
 /// `TabBarController` 实现此协议来驱动子控制器切换。
+@MainActor
 public protocol TabBarViewDelegate: AnyObject {
     /// 询问是否允许选中指定 tab。
     func tabBarView(_ tabBarView: TabBarView, shouldSelect item: TabBarItem, at index: Int) -> Bool
@@ -44,10 +45,10 @@ public extension TabBarViewDelegate {
 /// 负责 TabBar 的渲染和交互，内部通过 `TabBarContentView` 管理具体的布局和动画。
 /// 通常由 `TabBarController` 持有和管理，也可以独立使用。
 public final class TabBarView: UIView {
-    /// 单个 tab 项的高度。
-    static let itemHeight: CGFloat = 56.0
-    /// 胶囊内边距。
-    static let innerInset: CGFloat = 4.0
+    /// 默认单个 tab 项高度。
+    static let defaultItemHeight: CGFloat = 56.0
+    /// 默认胶囊内边距。
+    static let defaultInnerInset: CGFloat = 4.0
     /// iPhone Duo 纵向控制轨道宽度，与系统纵向栏按钮（48pt，Device Hub 实测）一致。
     static let verticalBarExtent: CGFloat = 48.0
     /// 纵向布局单个 tab 项的高度，与轨道宽度一致，使选中指示接近正方形。
@@ -73,13 +74,13 @@ public final class TabBarView: UIView {
 
     /// 纵向布局时完整展示所有 item 所需的高度；展开时 item 恢复横向高度以容纳标题。
     var verticalContentHeight: CGFloat {
-        CGFloat(items.count) * (isExpanded ? Self.itemHeight : Self.verticalItemHeight) + Self.innerInset * 2.0
+        CGFloat(items.count) * (isExpanded ? style.itemHeight : Self.verticalItemHeight) + style.innerInset * 2.0
     }
 
     /// 纵向展开后的宽度：容纳最宽的「图标 + 标题」item。
     var expandedVerticalWidth: CGFloat {
-        let itemWidth = items.map { TabBarItemContentView.measureWidth(item: $0) }.max() ?? 0.0
-        return max(Self.verticalBarExtent, itemWidth + Self.innerInset * 2.0)
+        let itemWidth = items.map { TabBarItemContentView.measureWidth(item: $0, style: style) }.max() ?? 0.0
+        return max(Self.verticalBarExtent, itemWidth + style.innerInset * 2.0)
     }
 
     /// 代理，接收交互事件。
@@ -105,7 +106,9 @@ public final class TabBarView: UIView {
                 return
             }
             if oldValue != selectedIndex {
-                needsAnimatedSelectionUpdate = true
+                if !suppressNextSelectionAnimation {
+                    needsAnimatedSelectionUpdate = true
+                }
                 setNeedsLayout()
             }
         }
@@ -150,6 +153,8 @@ public final class TabBarView: UIView {
     private var tabBarContentSize: CGSize = .zero
     /// 是否需要在下次 layout 时使用动画更新选中状态。
     private var needsAnimatedSelectionUpdate = false
+    /// 抑制本次 `selectedIndex` 赋值触发默认动画（用于 `setSelectedIndex(_:animated: false)`）。
+    private var suppressNextSelectionAnimation = false
 
     public init(style: TabBarStyle = .default) {
         self.style = style
@@ -168,6 +173,24 @@ public final class TabBarView: UIView {
         }
         tabBarContentView.onExpandedChange = { [weak self] expanded in
             self?.setExpanded(expanded)
+        }
+
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: TabBarView, _: UITraitCollection) in
+                if view.style.appearance == .automatic {
+                    view.setNeedsLayout()
+                }
+            }
+        }
+    }
+
+    override public func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #unavailable(iOS 17.0),
+           style.appearance == .automatic,
+           previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle
+        {
+            setNeedsLayout()
         }
     }
 
@@ -188,8 +211,10 @@ public final class TabBarView: UIView {
 
     /// 设置选中索引，可控制是否使用动画。
     public func setSelectedIndex(_ index: Int, animated: Bool) {
+        suppressNextSelectionAnimation = !animated
         needsAnimatedSelectionUpdate = animated
         selectedIndex = index
+        suppressNextSelectionAnimation = false
     }
 
     private func setExpanded(_ expanded: Bool) {
@@ -247,9 +272,6 @@ public final class TabBarView: UIView {
         let params = TabBarContentView.Params(
             theme: style,
             selectedIndex: items.indices.contains(selectedIndex) ? selectedIndex : nil,
-            outerInsets: isVertical
-                ? UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
-                : UIEdgeInsets(top: 0.0, left: frame.origin.x, bottom: 0.0, right: frame.origin.x),
             isVertical: isVertical,
             isExpanded: isExpanded
         )
@@ -303,6 +325,6 @@ public final class TabBarView: UIView {
 
     /// 估算内容高度，在首次 update 之前使用。
     private var estimatedContentHeight: CGFloat {
-        Self.itemHeight + Self.innerInset * 2.0
+        style.itemHeight + style.innerInset * 2.0
     }
 }

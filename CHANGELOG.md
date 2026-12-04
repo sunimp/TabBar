@@ -6,6 +6,26 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
+### 新增
+
+- 拆出独立可选模块 `TabBarLottie`，核心 `TabBar` 零第三方依赖；新增可插拔图标协议 `TabBarIconView` 与 `TabBarCustomIcon`，`TabBarItemAnimation` 支持指定 `Bundle`。
+- `TabBarStyle` 新增 `.automatic`（自动跟随系统浅色/深色外观），开放 `titleFont`、`badgeFont`、`itemHeight`、`innerInset`、`maxBarWidth` 定制；支持 RTL 布局与 `UIImage.renderingMode` 原色图标。
+- `TabBarController` 转发 `childForStatusBarStyle`、`childForStatusBarHidden`、`childForHomeIndicatorAutoHidden` 与 `supportedInterfaceOrientations`，并新增 `TabBarControllerDelegate.tabBarController(_:didLongPress:at:)`。
+- 液态透镜升级：引入 120Hz 关键帧运动与形变规划（`LensFlexDynamics` / `LensMotionPlanner`）、自建 `destOut` `punchoutView`、0.22s 最短抬起滞留时间及 iOS 27 `RestingBackgroundView` 参数，彻底移除 `CADisplayLink` 轮询。
+
+### 修复
+
+- 修复 `TabBarController.selectedIndex` 赋值未同步 `tabBar.selectedIndex`、`TabBarView.setSelectedIndex(_:animated: false)` 仍带动画、`TabBarItemAnimation.playbackMode` 未透传、无双击回调时 `overrideSelectedItemId` 未清理、双击 `Timer` 在滚动时被阻塞、快速切 Tab 动画竞态、隐藏/禁用共享 `alpha` 冲突及 `TabSelectionRecognizer.translation(in:)` 坐标系问题。
+- 修复液态透镜反射调用缺少 `responds(to:)` 保护与 `alloc`/`init` ARC 所有权隐患，以及复合 `transform` 动画与系统分解动画冲突产生的 Core Animation 警告。
+- Demo：修复双栏与外层导航栏重复观察同一 `UIScrollView` 警告，以及 `SettingsViewController` 离窗 `reloadData` 警告。
+
+### 变更
+
+- 升级至 Swift 6 严格并发模式，移除历史移植残留的死代码与冗余抽象（`DisplayLinkDriver`、`ImageDrawing`、`SpringTimingBridge`、`RuntimeBridge`、`MonochromaticBridge`、`TabBarStyle` 未使用属性等），拆分 `TabBarItemContentView`。
+- README 补充 `TabBarLottie` 可选接入方式、私有 API 使用说明与 `TabBar-Package` 测试 scheme。
+
 ## [0.2.1] - 2026-10-28
 
 ### 新增
@@ -43,7 +63,8 @@
 
 - 首个版本：浮动胶囊 TabBar、液态选中效果、角标与 Lottie 图标动画。
 
-[Unreleased]: https://github.com/sunimp/TabBar/compare/0.2.1...HEAD
+[Unreleased]: https://github.com/sunimp/TabBar/compare/0.3.0...HEAD
+[0.3.0]: https://github.com/sunimp/TabBar/compare/0.2.1...0.3.0
 [0.2.1]: https://github.com/sunimp/TabBar/compare/0.2.0...0.2.1
 [0.2.0]: https://github.com/sunimp/TabBar/compare/0.1.0...0.2.0
 [0.1.0]: https://github.com/sunimp/TabBar/releases/tag/0.1.0

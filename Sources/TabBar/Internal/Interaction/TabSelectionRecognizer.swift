@@ -67,10 +67,15 @@ final class TabSelectionRecognizer: UIGestureRecognizer {
     }
 
     /// 计算从触摸起始位置到当前位置的偏移量。
-    func translation(in _: UIView?) -> CGPoint {
-        if let initialLocation = initialLocation, let currentLocation = currentLocation {
+    func translation(in targetView: UIView?) -> CGPoint {
+        guard let initialLocation, let currentLocation else {
+            return .zero
+        }
+        guard let view, let targetView, targetView !== view else {
             return CGPoint(x: currentLocation.x - initialLocation.x, y: currentLocation.y - initialLocation.y)
         }
-        return CGPoint()
+        let initialInTarget = view.convert(initialLocation, to: targetView)
+        let currentInTarget = view.convert(currentLocation, to: targetView)
+        return CGPoint(x: currentInTarget.x - initialInTarget.x, y: currentInTarget.y - initialInTarget.y)
     }
 }

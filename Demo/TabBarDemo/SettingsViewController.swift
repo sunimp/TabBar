@@ -89,12 +89,14 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         ])
 
         // 双栏时列表不会因详情返回而重新出现，需监听外观切换刷新「外观」详情文字。
+        // 仅在视图位于窗口层级内时立即刷新，避免触发 UITableView 离窗布局警告。
         themeObserver = NotificationCenter.default.addObserver(
             forName: DemoThemeController.didChangeNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.tableView.reloadData()
+            guard let self, self.view.window != nil else { return }
+            self.tableView.reloadData()
         }
     }
 
@@ -104,8 +106,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         }
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
         tableView.reloadData()
     }
 

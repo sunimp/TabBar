@@ -8,9 +8,10 @@ UIKit 自定义 TabBar，支持浮动胶囊、液态选中效果、角标和 Lot
 
 ## 特性
 
-- iOS 15+、Swift Package Manager。
-- `UIImage` 和 Lottie 图标。
-- 亮色、暗色和自定义样式。
+- iOS 15+、Swift 6 严格并发、Swift Package Manager。
+- 核心库 `TabBar` **零第三方依赖**，独立可选模块 `TabBarLottie` 提供 Lottie 动画图标支持。
+- 支持 `UIImage`（兼容模板着色与 `.alwaysOriginal` 原色图）、可插拔自定义图标协议 `TabBarIconView` 与自定义 `Bundle` 加载。
+- 预置 `.automatic`（自动跟随系统浅色/深色）、`.default`、`.dark` 与可定制字体、尺寸、圆角内边距样式；支持 RTL 布局。
 - 选中、重选、双击和长按回调。
 - iPhone Duo 适配：跟随系统纵向栏轨道、避让摄像头与折叠区域、双栏 Demo。
 
@@ -25,8 +26,14 @@ https://github.com/sunimp/TabBar.git
 或在 `Package.swift` 中添加：
 
 ```swift
-.package(url: "https://github.com/sunimp/TabBar.git", from: "0.2.1")
+.package(url: "https://github.com/sunimp/TabBar.git", from: "0.3.0")
 ```
+
+按需链接 product：
+- `TabBar`：核心组件，零第三方依赖。
+- `TabBarLottie`（可选）：接入 `lottie-ios` 动画图标时额外链接。
+
+> **注意**：为实现与系统一致的液态玻璃透镜与低版本毛玻璃效果，内部在运行时使用了少量私有 UIKit / QuartzCore API（如 `_UILiquidLensView`、`CABackdropLayer`、`CAFilter`），不可用时会自动降级到公开 API 实现。上架 App Store 前请自行评估审核风险。
 
 ## 快速开始
 
@@ -44,7 +51,7 @@ controller.setViewControllers(
 )
 ```
 
-主要类型：`TabBarController`、`TabBarView`、`TabBarItem`、`TabBarItemAnimation`、`TabBarStyle`。
+主要类型：`TabBarController`、`TabBarView`、`TabBarItem`、`TabBarIconView`、`TabBarStyle`、`TabBarItemAnimation`（`TabBarLottie`）。
 
 ## iPhone Duo
 
@@ -102,7 +109,7 @@ CI 在 GitHub Actions 上使用 Xcode 26.6（macos-26）与 Xcode 27.1（xcode-2
 
 ```bash
 xcodebuild test \
-  -scheme TabBar \
+  -scheme TabBar-Package \
   -destination "platform=iOS Simulator,id=${DESTINATION_ID}"
 ```
 

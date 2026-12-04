@@ -12,6 +12,7 @@ import UIKit
 /// TabBar 容器控制器的代理协议。
 ///
 /// 提供 tab 选中、重选、双击等交互事件的回调。
+@MainActor
 public protocol TabBarControllerDelegate: AnyObject {
     /// 询问是否允许选中指定 tab。返回 `false` 可阻止切换。
     func tabBarController(_ controller: TabBarController, shouldSelect viewController: UIViewController, at index: Int) -> Bool
@@ -21,6 +22,8 @@ public protocol TabBarControllerDelegate: AnyObject {
     func tabBarController(_ controller: TabBarController, didReselect viewController: UIViewController, at index: Int)
     /// 双击了某个 tab。
     func tabBarController(_ controller: TabBarController, didDoubleTap viewController: UIViewController, at index: Int)
+    /// 长按了某个 tab。iPhone Duo 纵向布局下长按用于展开显示标题，不回调此方法。
+    func tabBarController(_ controller: TabBarController, didLongPress viewController: UIViewController, at index: Int)
 }
 
 public extension TabBarControllerDelegate {
@@ -31,6 +34,7 @@ public extension TabBarControllerDelegate {
     func tabBarController(_: TabBarController, didSelect _: UIViewController, at _: Int) {}
     func tabBarController(_: TabBarController, didReselect _: UIViewController, at _: Int) {}
     func tabBarController(_: TabBarController, didDoubleTap _: UIViewController, at _: Int) {}
+    func tabBarController(_: TabBarController, didLongPress _: UIViewController, at _: Int) {}
 }
 
 // MARK: - TabBarController
@@ -84,6 +88,22 @@ open class TabBarController: UIViewController, TabBarViewDelegate {
     private var isTabBarHidden = false
     private weak var insetViewController: UIViewController?
     private var appliedInsets: UIEdgeInsets = .zero
+
+    override open var childForStatusBarStyle: UIViewController? {
+        selectedViewController
+    }
+
+    override open var childForStatusBarHidden: UIViewController? {
+        selectedViewController
+    }
+
+    override open var childForHomeIndicatorAutoHidden: UIViewController? {
+        selectedViewController
+    }
+
+    override open var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        selectedViewController?.supportedInterfaceOrientations ?? super.supportedInterfaceOrientations
+    }
 
     public init(style: TabBarStyle = .default) {
         tabBar = TabBarView(style: style)
@@ -188,7 +208,7 @@ open class TabBarController: UIViewController, TabBarViewDelegate {
         isTabBarHidden = hidden
 
         let updates = {
-            self.tabBar.alpha = hidden ? 0.0 : 1.0
+            self.applyTabBarAlpha()
             self.updateTabBarFrame()
             self.view.layoutIfNeeded()
         }
@@ -208,11 +228,20 @@ open class TabBarController: UIViewController, TabBarViewDelegate {
     public func setTabBarEnabled(_ enabled: Bool, animated: Bool) {
         let updates = {
             self.tabBar.isTabBarEnabled = enabled
+            self.applyTabBarAlpha()
         }
         if animated {
             UIView.animate(withDuration: 0.25, delay: 0.0, options: .curveEaseInOut, animations: updates)
         } else {
             updates()
+        }
+    }
+
+    private func applyTabBarAlpha() {
+        if isTabBarHidden {
+            tabBar.alpha = 0.0
+        } else {
+            tabBar.alpha = tabBar.isTabBarEnabled ? 1.0 : 0.7
         }
     }
 
@@ -252,6 +281,13 @@ open class TabBarController: UIViewController, TabBarViewDelegate {
         delegate?.tabBarController(self, didDoubleTap: viewControllers[index], at: index)
     }
 
+    public func tabBarView(_: TabBarView, didLongPress _: TabBarItem, at index: Int) {
+        guard viewControllers.indices.contains(index) else {
+            return
+        }
+        delegate?.tabBarController(self, didLongPress: viewControllers[index], at: index)
+    }
+
     // MARK: - 子控制器切换
 
     /// 执行子控制器切换。
@@ -268,7 +304,14 @@ open class TabBarController: UIViewController, TabBarViewDelegate {
         let nextViewController = viewControllers[index]
         let previousViewController = selectedViewController
         guard previousViewController !== nextViewController else {
+            if tabBar.selectedIndex != index {
+                tabBar.setSelectedIndex(index, animated: animated)
+            }
             return
+        }
+
+        if tabBar.selectedIndex != index {
+            tabBar.setSelectedIndex(index, animated: animated)
         }
 
         // transitionScale = (height - 3) / height ≈ 0.998
@@ -302,7 +345,10 @@ open class TabBarController: UIViewController, TabBarViewDelegate {
 
         // 2. 新控制器：添加到容器并播放进入动画
         selectedViewController = nextViewController
+        nextViewController.view.layer.removeAllAnimations()
         updateSelectedChildInsets()
+        setNeedsStatusBarAppearanceUpdate()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
 
         nextViewController.willMove(toParent: self)
         addChild(nextViewController)
@@ -326,7 +372,7 @@ open class TabBarController: UIViewController, TabBarViewDelegate {
                 duration: 0.15, delay: 0.1,
                 removeOnCompletion: true, additive: false
             )
-            // opacity: 从 0 淡入到 1，0.1s，完成后移除旧 view
+            // opacity: 从 0 淡入到 1，0.1s，完成后移除旧 view（若未被快速切回）
             nextViewController.view.layer.allowsGroupOpacity = true
             let previousView = previousViewController?.view
             nextViewController.view.layer.animate(
@@ -335,11 +381,13 @@ open class TabBarController: UIViewController, TabBarViewDelegate {
                 timingFunction: CAMediaTimingFunctionName.easeInEaseOut.rawValue,
                 duration: 0.1,
                 removeOnCompletion: true, additive: false,
-                completion: { completed in
+                completion: { [weak self, weak previousViewController] completed in
                     if completed {
                         nextViewController.view.layer.allowsGroupOpacity = false
                     }
-                    previousView?.removeFromSuperview()
+                    if let previousViewController, self?.selectedViewController !== previousViewController {
+                        previousView?.removeFromSuperview()
+                    }
                 }
             )
         } else {

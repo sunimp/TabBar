@@ -6,6 +6,7 @@
 //
 
 import TabBar
+import TabBarLottie
 import UIKit
 
 protocol TabBarReselectHandling: AnyObject {
@@ -28,6 +29,7 @@ class ListDetailSplitViewController: UIViewController, UISplitViewControllerDele
     private let listViewController: UIViewController
     private let initialDetailViewController: UIViewController
     private let splitController = UISplitViewController(style: .doubleColumn)
+    private weak var primaryContentScrollView: UIScrollView?
 
     init(list: UIViewController, initialDetail: UIViewController) {
         listViewController = list
@@ -71,8 +73,9 @@ class ListDetailSplitViewController: UIViewController, UISplitViewControllerDele
             }
         }
 
-        // 标题在列表 viewDidLoad 中设置，需先加载列表。
+        // 标题与滚动视图在列表 viewDidLoad 中设置，需先加载列表。
         listViewController.loadViewIfNeeded()
+        primaryContentScrollView = listViewController.contentScrollView(for: .top)
         title = listViewController.title
     }
 
@@ -88,9 +91,10 @@ class ListDetailSplitViewController: UIViewController, UISplitViewControllerDele
         }
     }
 
-    /// 转发列表的滚动视图，供外层导航栏大标题跟随滚动。
+    /// 仅在单栏（使用外层导航栏）时转发列表的滚动视图；双栏时由栏内导航栏接管，避免双 UINavigationController 重复观察。
     override func contentScrollView(for edge: NSDirectionalRectEdge) -> UIScrollView? {
-        listViewController.contentScrollView(for: edge)
+        guard edge == .top, splitController.isCollapsed else { return nil }
+        return primaryContentScrollView
     }
 
     /// 展示详情：双栏时替换 secondary 栏，单栏时 push 到外层导航。
@@ -134,9 +138,17 @@ class ListDetailSplitViewController: UIViewController, UISplitViewControllerDele
     }
 
     /// 单栏时隐藏栏内导航栏、改用外层系统导航栏；双栏时反之。
+    /// 同时互斥切换 `contentScrollView` 归属，确保同一时刻只有一个 `UINavigationController` 观察列表滚动。
     private func updateNavigationBars() {
-        listViewController.navigationController?.setNavigationBarHidden(splitController.isCollapsed, animated: false)
-        (parent as? DemoTabBarController)?.updateNavigationBarVisibility()
+        let isCollapsed = splitController.isCollapsed
+        listViewController.navigationController?.setNavigationBarHidden(isCollapsed, animated: false)
+        if isCollapsed {
+            listViewController.setContentScrollView(nil, for: .top)
+            (parent as? DemoTabBarController)?.updateNavigationBarVisibility()
+        } else {
+            (parent as? DemoTabBarController)?.updateNavigationBarVisibility()
+            listViewController.setContentScrollView(primaryContentScrollView, for: .top)
+        }
     }
 }
 
@@ -222,10 +234,11 @@ final class DemoTabBarController: TabBarController, UINavigationControllerDelega
         updateNavigationBarVisibility()
     }
 
-    /// 当前 tab 为双栏 split 时隐藏外层导航栏，避免与栏内导航栏重复。
+    /// 当前 tab 为双栏 split 时隐藏外层导航栏并释放外层 `contentScrollView` 观察，避免与栏内导航栏重复。
     func updateNavigationBarVisibility() {
         guard navigationController?.topViewController === self else { return }
         navigationController?.setNavigationBarHidden(showsColumnNavigationBars, animated: false)
+        setContentScrollView(showsColumnNavigationBars ? nil : selectedViewController?.contentScrollView(for: .top), for: .top)
     }
 
     private var showsColumnNavigationBars: Bool {

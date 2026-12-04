@@ -6,6 +6,7 @@
 //
 
 @testable import TabBar
+import TabBarLottie
 import Testing
 import UIKit
 
@@ -15,7 +16,7 @@ import UIKit
     let glass = GlassBackgroundView()
     for isDark in [false, true, false] {
         glass.update(size: CGSize(width: 64, height: 180), cornerRadius: 32,
-                     isDark: isDark, tintColor: .init(kind: .panel), transition: .immediate)
+                     isDark: isDark, transition: .immediate)
         let effects = descendants(of: glass).compactMap { $0 as? UIVisualEffectView }
         #expect(!effects.isEmpty)
         #expect(effects.allSatisfy { $0.overrideUserInterfaceStyle == (isDark ? .dark : .light) })
@@ -37,9 +38,9 @@ private func descendants(of view: UIView) -> [UIView] {
     }
     for vertical in [false, true, false] {
         let size = content.update(items: items,
-                                 params: .init(theme: .dark, selectedIndex: 1, outerInsets: .zero, isVertical: vertical),
-                                 availableSize: CGSize(width: vertical ? TabBarView.verticalBarExtent : 360, height: 300),
-                                 transition: .immediate)
+                                  params: .init(theme: .dark, selectedIndex: 1, isVertical: vertical),
+                                  availableSize: CGSize(width: vertical ? TabBarView.verticalBarExtent : 360, height: 300),
+                                  transition: .immediate)
         #expect(size.height == (vertical ? 152 : 64))
         let accessibleItems = descendants(of: content).compactMap { $0 as? TabBarItemContentView }.filter(\.isAccessibilityElement)
         #expect(accessibleItems.count == 3)
@@ -57,13 +58,13 @@ private func descendants(of view: UIView) -> [UIView] {
 
     // 纵向长按展开：item 恢复横向高度并显示标题；收起后标题再次隐藏。
     let expandedSize = content.update(items: items,
-                                      params: .init(theme: .dark, selectedIndex: 1, outerInsets: .zero, isVertical: true, isExpanded: true),
+                                      params: .init(theme: .dark, selectedIndex: 1, isVertical: true, isExpanded: true),
                                       availableSize: CGSize(width: 80, height: 300),
                                       transition: .immediate)
     #expect(expandedSize.height == 176)
     #expect(descendants(of: content).compactMap { $0 as? UILabel }.allSatisfy { !$0.isHidden && $0.alpha == 1 })
     _ = content.update(items: items,
-                       params: .init(theme: .dark, selectedIndex: 1, outerInsets: .zero, isVertical: true),
+                       params: .init(theme: .dark, selectedIndex: 1, isVertical: true),
                        availableSize: CGSize(width: TabBarView.verticalBarExtent, height: 300),
                        transition: .immediate)
     #expect(descendants(of: content).compactMap { $0 as? UILabel }.allSatisfy { $0.isHidden })
@@ -128,7 +129,7 @@ private func descendants(of view: UIView) -> [UIView] {
 @Test func tabBarItemStoresExplicitConfiguration() {
     let image = UIImage(systemName: "message")
     let selectedImage = UIImage(systemName: "message.fill")
-    let animation = TabBarItemAnimation(name: "TabChats", offset: CGPoint(x: 1.0, y: -2.0), playbackMode: .loop)
+    let animation = TabBarItemAnimation(name: "TabChats", bundle: .main, offset: CGPoint(x: 1.0, y: -2.0), playbackMode: .loop)
 
     let item = TabBarItem(
         id: "chats",
@@ -145,7 +146,7 @@ private func descendants(of view: UIView) -> [UIView] {
     #expect(item.image == image)
     #expect(item.selectedImage == selectedImage)
     #expect(item.badgeValue == "9")
-    #expect(item.animation == animation)
+    #expect(item.customIcon == animation.makeCustomIcon())
     #expect(item.accessibilityIdentifier == "tab.chats")
 }
 
@@ -210,6 +211,8 @@ private func descendants(of view: UIView) -> [UIView] {
 
     controller.selectedIndex = 1
 
+    #expect(controller.selectedIndex == 1)
+    #expect(controller.tabBar.selectedIndex == 1)
     #expect(controller.selectedViewController === viewControllers[1])
 }
 
@@ -301,9 +304,187 @@ private func descendants(of view: UIView) -> [UIView] {
 
     controller.tabBarView(controller.tabBar, didReselect: controller.tabBar.items[1], at: 1)
     controller.tabBarView(controller.tabBar, didDoubleTap: controller.tabBar.items[1], at: 1)
+    controller.tabBarView(controller.tabBar, didLongPress: controller.tabBar.items[1], at: 1)
 
     #expect(delegate.didReselectCalls == [1])
     #expect(delegate.didDoubleTapCalls == [1])
+    #expect(delegate.didLongPressCalls == [1])
+}
+
+@MainActor
+@Test func controllerPreservesDisabledAlphaAcrossHideAndShow() {
+    let controller = TabBarController(style: .default)
+    attachToWindow(controller)
+    controller.setViewControllers(makeViewControllers(count: 2), items: makeItems(count: 2))
+
+    controller.setTabBarEnabled(false, animated: false)
+    #expect(controller.tabBar.alpha.isApproximatelyEqual(to: 0.7))
+
+    controller.setTabBarHidden(true, animated: false)
+    #expect(controller.tabBar.alpha == 0.0)
+
+    controller.setTabBarHidden(false, animated: false)
+    #expect(controller.tabBar.alpha.isApproximatelyEqual(to: 0.7))
+}
+
+@MainActor
+@Test func controllerForwardsStatusBarAndOrientationToSelectedChild() {
+    let controller = TabBarController(style: .default)
+    let children = makeViewControllers(count: 2)
+    controller.setViewControllers(children, items: makeItems(count: 2), selectedIndex: 1)
+
+    #expect(controller.childForStatusBarStyle === children[1])
+    #expect(controller.childForStatusBarHidden === children[1])
+    #expect(controller.childForHomeIndicatorAutoHidden === children[1])
+}
+
+@MainActor
+@Test func styleAutomaticResolvesDarkAndLightFromTraitCollection() {
+    let style = TabBarStyle.automatic
+    let lightTraits = UITraitCollection(userInterfaceStyle: .light)
+    let darkTraits = UITraitCollection(userInterfaceStyle: .dark)
+
+    #expect(style.resolvedIsDark(for: lightTraits) == false)
+    #expect(style.resolvedIsDark(for: darkTraits) == true)
+}
+
+@MainActor
+@Test func liquidLensUpdatesWithoutCrashing() {
+    let lens = LiquidLensView()
+    lens.update(
+        size: CGSize(width: 300, height: 64),
+        selectionOrigin: .zero,
+        selectionSize: CGSize(width: 100, height: 64),
+        inset: 4.0,
+        isDark: false,
+        isLifted: false,
+        transition: .immediate
+    )
+    #expect(lens.contentView.bounds.size == CGSize(width: 300, height: 64))
+    #expect(lens.selectedContentView.bounds.size == CGSize(width: 300, height: 64))
+}
+
+@MainActor
+@Test func itemRespectsOriginalRenderingModeAndCustomIcon() {
+    let itemView = TabBarItemContentView()
+    let originalImage = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { ctx in
+        UIColor.red.setFill()
+        ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+    }.withRenderingMode(.alwaysOriginal)
+
+    let imageItem = TabBarItem(id: "orig", title: "原色", image: originalImage)
+    itemView.update(item: imageItem, theme: .default, isSelected: false, availableSize: CGSize(width: 80, height: 56), transition: .immediate)
+    let imageView = descendants(of: itemView).compactMap { $0 as? UIImageView }.first
+    #expect(imageView?.image?.renderingMode == .alwaysOriginal)
+
+    final class SpyIconView: UIView, TabBarIconView {
+        var updateCount = 0
+        var playCount = 0
+        func update(isSelected _: Bool, style _: TabBarStyle, size _: CGSize) { updateCount += 1 }
+        func playSelectionAnimation() { playCount += 1 }
+    }
+
+    var createdSpies: [SpyIconView] = []
+    let customItem = TabBarItem(
+        id: "custom",
+        title: "自定义",
+        customIcon: TabBarCustomIcon(id: "spy", makeView: {
+            let spy = SpyIconView()
+            createdSpies.append(spy)
+            return spy
+        })
+    )
+    itemView.update(item: customItem, theme: .default, isSelected: true, availableSize: CGSize(width: 80, height: 56), transition: .immediate)
+    itemView.playSelectionAnimation()
+    #expect(createdSpies.count == 1)
+    #expect(createdSpies[0].updateCount == 1)
+    #expect(createdSpies[0].playCount == 1)
+}
+
+@MainActor
+@Test func longPressGestureOnlyBeginsInVerticalLayout() {
+    let content = TabBarContentView()
+    let items = makeItems(count: 2).map { item in
+        TabBarContentView.Item(
+            tabBarItem: item,
+            action: { _ in },
+            doubleTapAction: nil,
+            contextAction: { _, _ in }
+        )
+    }
+    let longPress = UILongPressGestureRecognizer()
+
+    _ = content.update(
+        items: items,
+        params: .init(theme: .default, selectedIndex: 0, isVertical: false),
+        availableSize: CGSize(width: 300, height: 64),
+        transition: .immediate
+    )
+    #expect(content.gestureRecognizerShouldBegin(longPress) == false)
+
+    _ = content.update(
+        items: items,
+        params: .init(theme: .default, selectedIndex: 0, isVertical: true),
+        availableSize: CGSize(width: TabBarView.verticalBarExtent, height: 200),
+        transition: .immediate
+    )
+    #expect(content.gestureRecognizerShouldBegin(longPress) == true)
+}
+
+@MainActor
+@Test func horizontalContentSupportsRTLLayout() {
+    let content = TabBarContentView()
+    content.semanticContentAttribute = .forceRightToLeft
+    let items = makeItems(count: 2).map { item in
+        TabBarContentView.Item(tabBarItem: item, action: { _ in }, doubleTapAction: nil, contextAction: nil)
+    }
+    _ = content.update(
+        items: items,
+        params: .init(theme: .default, selectedIndex: 0, isVertical: false),
+        availableSize: CGSize(width: 300, height: 64),
+        transition: .immediate
+    )
+    let views = descendants(of: content)
+        .compactMap { $0 as? TabBarItemContentView }
+        .filter(\.isAccessibilityElement)
+    let first = views.first { $0.accessibilityLabel == "Tab 0" }
+    let second = views.first { $0.accessibilityLabel == "Tab 1" }
+    #expect(first != nil && second != nil)
+    #expect(first!.frame.minX > second!.frame.minX)
+}
+
+@Test func lensFlexIsMirrorSymmetricForOppositeDirections() {
+    let size = CGSize(width: 110, height: 56)
+    let right = LensFlex.target(size: size, velocity: CGPoint(x: 800, y: 0), acceleration: CGPoint(x: 1500, y: 0))
+    let left = LensFlex.target(size: size, velocity: CGPoint(x: -800, y: 0), acceleration: CGPoint(x: 1500, y: 0))
+
+    #expect(right.scaleX.isApproximatelyEqual(to: left.scaleX))
+    #expect(right.scaleY.isApproximatelyEqual(to: left.scaleY))
+    #expect(right.driftX.isApproximatelyEqual(to: -left.driftX))
+    #expect(right.scaleX > 1.0)
+    #expect(right.scaleY < 1.0)
+}
+
+@Test func lensMotionPlanCarriesMomentumAndSettlesAtTarget() {
+    let segment = LensPositionSegment(
+        from: CGPoint(x: 50, y: 32),
+        to: CGPoint(x: 250, y: 32),
+        startTime: 0.0,
+        duration: 0.4,
+        progress: { cubicBezierProgress(0.380, 0.700, 0.125, 1.000, fraction: $0) },
+        initialVelocity: CGPoint(x: 400, y: 0)
+    )
+    let plan = LensMotionPlan(
+        start: LensMotionState(time: 0.0),
+        segment: segment,
+        isFlexActive: true,
+        size: CGSize(width: 100, height: 56)
+    )
+
+    #expect(plan.hasFlex == true)
+    #expect(plan.positionKeyframes.first?.position == CGPoint(x: 50, y: 32))
+    #expect(plan.positionKeyframes.last?.position == CGPoint(x: 250, y: 32))
+    #expect(plan.states.last?.animator.isSettled == true)
 }
 
 @MainActor
@@ -395,6 +576,7 @@ private final class ControllerDelegateSpy: @MainActor TabBarControllerDelegate {
     var didSelectCalls: [Int] = []
     var didReselectCalls: [Int] = []
     var didDoubleTapCalls: [Int] = []
+    var didLongPressCalls: [Int] = []
 
     func tabBarController(_: TabBarController, shouldSelect _: UIViewController, at index: Int) -> Bool {
         shouldSelectCalls.append(index)
@@ -411,5 +593,9 @@ private final class ControllerDelegateSpy: @MainActor TabBarControllerDelegate {
 
     func tabBarController(_: TabBarController, didDoubleTap _: UIViewController, at index: Int) {
         didDoubleTapCalls.append(index)
+    }
+
+    func tabBarController(_: TabBarController, didLongPress _: UIViewController, at index: Int) {
+        didLongPressCalls.append(index)
     }
 }

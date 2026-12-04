@@ -9,6 +9,7 @@ import UIKit
 
 // MARK: - CALayer 动画桥接
 
+@MainActor
 extension CALayer {
     func animate(from: Any, to: Any, keyPath: String, duration: Double, delay: Double, curve: ViewTransition.Animation.Curve, removeOnCompletion: Bool, additive: Bool, completion: ((Bool) -> Void)? = nil, key: String? = nil) {
         if case let .bounce(stiffness, damping) = curve {
@@ -61,8 +62,7 @@ private extension ViewTransition.Animation.Curve {
         switch self {
         case .linear: return [.curveLinear]
         case .easeInOut: return [.curveEaseInOut]
-        case .spring: return UIView.AnimationOptions(rawValue: 7 << 16)
-        case .custom, .bounce: return []
+        case .spring, .custom, .bounce: return []
         }
     }
 }
@@ -78,9 +78,9 @@ package extension ViewTransition.Animation {
 
 // MARK: - ViewTransition
 
-package struct ViewTransition {
-    package enum Animation {
-        package enum Curve {
+package struct ViewTransition: Sendable {
+    package enum Animation: Sendable {
+        package enum Curve: Sendable {
             case easeInOut
             case spring
             case linear
@@ -100,7 +100,7 @@ package struct ViewTransition {
         return result
     }
 
-    package static var immediate: ViewTransition = .init(animation: .none)
+    package static let immediate: ViewTransition = .init(animation: .none)
 
     package static func easeInOut(duration: Double) -> ViewTransition {
         ViewTransition(animation: .curve(duration: duration, curve: .easeInOut))
@@ -117,6 +117,7 @@ package struct ViewTransition {
 
 // MARK: - animateView
 
+@MainActor
 package extension ViewTransition {
     func animateView(allowUserInteraction: Bool = true, delay: Double = 0.0, _ f: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {
         switch animation {
@@ -128,9 +129,11 @@ package extension ViewTransition {
             if allowUserInteraction { options.insert(.allowUserInteraction) }
             switch curve {
             case .spring, .bounce, .custom:
-                var dampingValue: CGFloat = 500.0
+                let dampingValue: CGFloat
                 if case let .bounce(_, damping) = curve {
-                    dampingValue = damping
+                    dampingValue = min(max(damping, 0.1), 1.0)
+                } else {
+                    dampingValue = 1.0
                 }
                 UIView.animate(withDuration: duration, delay: delay, usingSpringWithDamping: dampingValue, initialSpringVelocity: 0.0, options: options, animations: f, completion: completion)
             default:
@@ -142,6 +145,7 @@ package extension ViewTransition {
 
 // MARK: - setFrame
 
+@MainActor
 package extension ViewTransition {
     func setFrame(view: UIView, frame: CGRect, completion: ((Bool) -> Void)? = nil) {
         if view.frame == frame {
@@ -202,6 +206,7 @@ package extension ViewTransition {
 
 // MARK: - setBounds / setPosition
 
+@MainActor
 package extension ViewTransition {
     func setBounds(view: UIView, bounds: CGRect, completion: ((Bool) -> Void)? = nil) {
         if view.bounds == bounds {
@@ -252,6 +257,7 @@ package extension ViewTransition {
 
 // MARK: - setAlpha / setScale / setCornerRadius
 
+@MainActor
 package extension ViewTransition {
     func setAlpha(view: UIView, alpha: CGFloat, delay: Double = 0.0, completion: ((Bool) -> Void)? = nil) {
         if view.alpha == alpha {
@@ -344,6 +350,7 @@ package extension ViewTransition {
 
 // MARK: - animate 辅助方法
 
+@MainActor
 package extension ViewTransition {
     func animateScale(view: UIView, from fromValue: CGFloat, to toValue: CGFloat, delay: Double = 0.0, additive: Bool = false, completion: ((Bool) -> Void)? = nil) {
         switch animation {
@@ -387,6 +394,7 @@ package extension ViewTransition {
 
 // MARK: - 内部动画辅助
 
+@MainActor
 private extension ViewTransition {
     func animatePosition(view: UIView, from fromValue: CGPoint, to toValue: CGPoint, delay: Double = 0.0, completion: ((Bool) -> Void)? = nil) {
         animatePosition(layer: view.layer, from: fromValue, to: toValue, delay: delay, completion: completion)
